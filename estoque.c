@@ -13,6 +13,7 @@ typedef struct {
 void exibirMenu(void);
 int inserirProduto(const char *arquivo, Produto p);
 float listarProdutos(const char *arquivo);
+int buscarProdutoPorId(const char *arquivo, int id, Produto *resultado);
 
 static void limparBuffer(void) {
     int c;
@@ -94,6 +95,27 @@ float listarProdutos(const char *arquivo) {
     return valorTotal;
 }
 
+int buscarProdutoPorId(const char *arquivo, int id, Produto *resultado) {
+    FILE *fp = fopen(arquivo, "rb");
+    if (fp == NULL) {
+        return 0;
+    }
+
+    Produto p;
+    while (fread(&p, sizeof(Produto), 1, fp) != 0) {
+        if (p.id == id) {
+            if (resultado != NULL) {
+                *resultado = p;
+            }
+            fclose(fp);
+            return 1;
+        }
+    }
+
+    fclose(fp);
+    return 0;
+}
+
 int main(void) {
     int opcao = -1;
     int proximoIdTemp = 1;
@@ -156,9 +178,30 @@ int main(void) {
                 break;
             }
 
-            case 3:
-                printf("Opcao 3 ainda nao implementada.\n");
+            case 3: {
+                int id;
+                Produto encontrado;
+
+                printf("Digite o ID do produto: ");
+                if (scanf("%d", &id) != 1) {
+                    printf("Erro: ID invalido.\n");
+                    limparBuffer();
+                    break;
+                }
+                limparBuffer();
+
+                if (buscarProdutoPorId(ARQUIVO, id, &encontrado)) {
+                    printf("\nProduto encontrado:\n");
+                    printf("ID: %d\n", encontrado.id);
+                    printf("Nome: %s\n", encontrado.nome);
+                    printf("Quantidade: %d\n", encontrado.quantidade);
+                    printf("Preco: R$ %.2f\n", encontrado.preco);
+                } else {
+                    printf("Produto com ID %d nao encontrado.\n", id);
+                }
                 break;
+            }
+
             case 4:
                 printf("Opcao 4 ainda nao implementada.\n");
                 break;
