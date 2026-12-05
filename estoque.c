@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -14,6 +15,8 @@ void exibirMenu(void);
 int inserirProduto(const char *arquivo, Produto p);
 float listarProdutos(const char *arquivo);
 int buscarProdutoPorId(const char *arquivo, int id, Produto *resultado);
+int ajustarQuantidade(const char *arquivo, int id, int delta);
+int ajustarPreco(const char *arquivo, int id, float novoPreco);
 
 static void limparBuffer(void) {
     int c;
@@ -116,6 +119,73 @@ int buscarProdutoPorId(const char *arquivo, int id, Produto *resultado) {
     return 0;
 }
 
+int ajustarQuantidade(const char *arquivo, int id, int delta) {
+    FILE *fp = fopen(arquivo, "r+b");
+    if (fp == NULL) {
+        return 0;
+    }
+
+    Produto p;
+    while (fread(&p, sizeof(Produto), 1, fp) != 0) {
+        if (p.id == id) {
+            int nova_quantidade = p.quantidade + delta;
+            if (nova_quantidade < 0) {
+                printf("Estoque insuficiente.\n");
+                fclose(fp);
+                return 0;
+            }
+
+            if (fseek(fp, -(long)sizeof(Produto), SEEK_CUR) != 0) {
+                fclose(fp);
+                return 0;
+            }
+
+            p.quantidade = nova_quantidade;
+            size_t escritos = fwrite(&p, sizeof(Produto), 1, fp);
+            fclose(fp);
+
+            return (escritos == 1) ? 1 : 0;
+        }
+    }
+
+    fclose(fp);
+    return 0;
+}
+
+int ajustarPreco(const char *arquivo, int id, float novoPreco) {
+    if (novoPreco <= 0.0f) {
+        return 0;
+    }
+
+    FILE *fp = fopen(arquivo, "r+b");
+    if (fp == NULL) {
+        return 0;
+    }
+
+    Produto p;
+    while (fread(&p, sizeof(Produto), 1, fp) != 0) {
+        if (p.id == id) {
+            if (fseek(fp, -(long)sizeof(Produto), SEEK_CUR) != 0) {
+                fclose(fp);
+                return 0;
+            }
+
+            if (fseek(fp, (long)offsetof(Produto, preco), SEEK_CUR) != 0) {
+                fclose(fp);
+                return 0;
+            }
+
+            size_t escritos = fwrite(&novoPreco, sizeof(float), 1, fp);
+            fclose(fp);
+
+            return (escritos == 1) ? 1 : 0;
+        }
+    }
+
+    fclose(fp);
+    return 0;
+}
+
 int main(void) {
     int opcao = -1;
     int proximoIdTemp = 1;
@@ -202,12 +272,90 @@ int main(void) {
                 break;
             }
 
-            case 4:
-                printf("Opcao 4 ainda nao implementada.\n");
+            case 4: {
+                int id, tipo, qtd;
+                Produto encontrado;
+
+                printf("Digite o ID do produto para ajustar a quantidade: ");
+                if (scanf("%d", &id) != 1) {
+                    printf("Erro: ID invalido.\n");
+                    limparBuffer();
+                    break;
+                }
+                limparBuffer();
+
+                if (!buscarProdutoPorId(ARQUIVO, id, &encontrado)) {
+                    printf("Produto com ID %d nao encontrado.\n", id);
+                    break;
+                }
+
+                printf("Produto: %s | Quantidade atual: %d\n",
+                       encontrado.nome, encontrado.quantidade);
+                printf("Tipo de movimentacao (1 - Entrada / 2 - Saida): ");
+                if (scanf("%d", &tipo) != 1 || (tipo != 1 && tipo != 2)) {
+                    printf("Erro: opcao de movimentacao invalida.\n");
+                    limparBuffer();
+                    break;
+                }
+                limparBuffer();
+
+                printf("Quantidade: ");
+                if (scanf("%d", &qtd) != 1 || qtd <= 0) {
+                    printf("Erro: informe uma quantidade maior que zero.\n");
+                    limparBuffer();
+                    break;
+                }
+                limparBuffer();
+
+                int delta = (tipo == 1) ? qtd : -qtd;
+                if (ajustarQuantidade(ARQUIVO, id, delta)) {
+                    printf("Quantidade atualizada com sucesso! Nova quantidade: %d\n",
+                           encontrado.quantidade + delta);
+                }
                 break;
-            case 5:
-                printf("Opcao 5 ainda nao implementada.\n");
+            }
+
+            case 5: {
+                int id;
+                float novoPreco;
+                Produto encontrado;
+
+                printf("Digite o ID do produto para ajustar o preco: ");
+                if (scanf("%d", &id) != 1) {
+                    printf("Erro: ID invalido.\n");
+                    limparBuffer();
+                    break;
+                }
+                limparBuffer();
+
+                if (!buscarProdutoPorId(ARQUIVO, id, &encontrado)) {
+                    printf("Produto com ID %d nao encontrado.\n", id);
+                    break;
+                }
+
+                printf("Produto: %s | Preco atual: R$ %.2f\n",
+                       encontrado.nome, encontrado.preco);
+                printf("Novo preco (R$): ");
+                if (scanf("%f", &novoPreco) != 1) {
+                    printf("Erro: preco invalido.\n");
+                    limparBuffer();
+                    break;
+                }
+                limparBuffer();
+
+                if (novoPreco <= 0.0f) {
+                    printf("Erro: o novo preco deve ser maior que zero.\n");
+                    break;
+                }
+
+                if (ajustarPreco(ARQUIVO, id, novoPreco)) {
+                    printf("Preco atualizado com sucesso para R$ %.2f!\n", novoPreco);
+                } else {
+                    printf("Falha ao atualizar preco.\n");
+                }
                 break;
+            }
+
             case 6:
                 printf("Opcao 6 ainda nao implementada.\n");
                 break;
