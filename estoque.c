@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -17,6 +18,8 @@ float listarProdutos(const char *arquivo);
 int buscarProdutoPorId(const char *arquivo, int id, Produto *resultado);
 int ajustarQuantidade(const char *arquivo, int id, int delta);
 int ajustarPreco(const char *arquivo, int id, float novoPreco);
+int removerProduto(const char *arquivo, int id);
+long contarProdutos(const char *arquivo);
 
 static void limparBuffer(void) {
     int c;
@@ -184,6 +187,79 @@ int ajustarPreco(const char *arquivo, int id, float novoPreco) {
 
     fclose(fp);
     return 0;
+}
+
+int removerProduto(const char *arquivo, int id) {
+    const char *tempArquivo = "temp.dat";
+
+    FILE *fpOrig = fopen(arquivo, "rb");
+    if (fpOrig == NULL) {
+        return 0;
+    }
+
+    FILE *fpTemp = fopen(tempArquivo, "wb");
+    if (fpTemp == NULL) {
+        fclose(fpOrig);
+        return 0;
+    }
+
+    Produto p;
+    int removido = 0;
+
+    while (fread(&p, sizeof(Produto), 1, fpOrig) != 0) {
+        if (p.id == id) {
+            removido = 1;
+        } else {
+            if (fwrite(&p, sizeof(Produto), 1, fpTemp) != 1) {
+                fclose(fpOrig);
+                fclose(fpTemp);
+                remove(tempArquivo);
+                return 0;
+            }
+        }
+    }
+
+    fclose(fpOrig);
+    fclose(fpTemp);
+
+    if (!removido) {
+        remove(tempArquivo);
+        return 0;
+    }
+
+    if (remove(arquivo) != 0) {
+        perror("Erro ao remover o arquivo original");
+        remove(tempArquivo);
+        return 0;
+    }
+
+    if (rename(tempArquivo, arquivo) != 0) {
+        perror("Erro ao renomear o arquivo temporario");
+        return 0;
+    }
+
+    return 1;
+}
+
+long contarProdutos(const char *arquivo) {
+    FILE *fp = fopen(arquivo, "rb");
+    if (fp == NULL) {
+        return 0;
+    }
+
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return 0;
+    }
+
+    long totalBytes = ftell(fp);
+    fclose(fp);
+
+    if (totalBytes < 0) {
+        return 0;
+    }
+
+    return totalBytes / (long)sizeof(Produto);
 }
 
 int main(void) {
@@ -356,15 +432,56 @@ int main(void) {
                 break;
             }
 
-            case 6:
-                printf("Opcao 6 ainda nao implementada.\n");
+            case 6: {
+                int id;
+                char confirmacao;
+                Produto encontrado;
+
+                printf("Digite o ID do produto a remover: ");
+                if (scanf("%d", &id) != 1) {
+                    printf("Erro: ID invalido.\n");
+                    limparBuffer();
+                    break;
+                }
+                limparBuffer();
+
+                if (!buscarProdutoPorId(ARQUIVO, id, &encontrado)) {
+                    printf("Produto com ID %d nao encontrado.\n", id);
+                    break;
+                }
+
+                printf("Produto encontrado: ID %d | %s | Qtd: %d | R$ %.2f\n",
+                       encontrado.id, encontrado.nome, encontrado.quantidade, encontrado.preco);
+                printf("Confirma a remocao deste produto? (s/n): ");
+                if (scanf(" %c", &confirmacao) != 1) {
+                    limparBuffer();
+                    printf("Remocao cancelada.\n");
+                    break;
+                }
+                limparBuffer();
+
+                if (tolower((unsigned char)confirmacao) == 's') {
+                    if (removerProduto(ARQUIVO, id)) {
+                        printf("Produto removido com sucesso!\n");
+                    } else {
+                        printf("Nao foi possivel remover o produto.\n");
+                    }
+                } else {
+                    printf("Remocao cancelada.\n");
+                }
                 break;
-            case 7:
-                printf("Opcao 7 ainda nao implementada.\n");
+            }
+
+            case 7: {
+                long totalProdutos = contarProdutos(ARQUIVO);
+                printf("Total de produtos cadastrados: %ld\n", totalProdutos);
                 break;
+            }
+
             case 0:
                 printf("Encerrando o programa...\n");
                 break;
+
             default:
                 printf("Opcao invalida. Tente novamente.\n");
                 break;
