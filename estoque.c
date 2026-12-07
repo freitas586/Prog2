@@ -1,6 +1,7 @@
 #include <ctype.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define ARQUIVO "estoque.dat"
@@ -13,6 +14,8 @@ typedef struct {
 } Produto;
 
 void exibirMenu(void);
+FILE *abrirArquivoSeguro(const char *arquivo, const char *modo);
+int proximoId(const char *arquivo);
 int inserirProduto(const char *arquivo, Produto p);
 float listarProdutos(const char *arquivo);
 int buscarProdutoPorId(const char *arquivo, int id, Produto *resultado);
@@ -53,12 +56,40 @@ void exibirMenu(void) {
     printf("Escolha uma opcao: ");
 }
 
+FILE *abrirArquivoSeguro(const char *arquivo, const char *modo) {
+    FILE *fp = fopen(arquivo, modo);
+    if (fp == NULL) {
+        fprintf(stderr, "Erro: nao foi possivel abrir o arquivo '%s' no modo '%s'.\n",
+                arquivo, modo);
+    }
+    return fp;
+}
+
+int proximoId(const char *arquivo) {
+    FILE *fp = fopen(arquivo, "rb");
+    if (fp == NULL) {
+        return 1;
+    }
+
+    Produto p;
+    int maiorId = 0;
+
+    while (fread(&p, sizeof(Produto), 1, fp) != 0) {
+        if (p.id > maiorId) {
+            maiorId = p.id;
+        }
+    }
+
+    fclose(fp);
+    return maiorId + 1;
+}
+
 int inserirProduto(const char *arquivo, Produto p) {
     if (p.quantidade < 0 || p.preco <= 0.0f) {
         return 0;
     }
 
-    FILE *fp = fopen(arquivo, "ab");
+    FILE *fp = abrirArquivoSeguro(arquivo, "ab");
     if (fp == NULL) {
         return 0;
     }
@@ -70,7 +101,7 @@ int inserirProduto(const char *arquivo, Produto p) {
 }
 
 float listarProdutos(const char *arquivo) {
-    FILE *fp = fopen(arquivo, "rb");
+    FILE *fp = abrirArquivoSeguro(arquivo, "rb");
     if (fp == NULL) {
         printf("Nenhum produto cadastrado.\n");
         return 0.0f;
@@ -102,7 +133,7 @@ float listarProdutos(const char *arquivo) {
 }
 
 int buscarProdutoPorId(const char *arquivo, int id, Produto *resultado) {
-    FILE *fp = fopen(arquivo, "rb");
+    FILE *fp = abrirArquivoSeguro(arquivo, "rb");
     if (fp == NULL) {
         return 0;
     }
@@ -123,7 +154,7 @@ int buscarProdutoPorId(const char *arquivo, int id, Produto *resultado) {
 }
 
 int ajustarQuantidade(const char *arquivo, int id, int delta) {
-    FILE *fp = fopen(arquivo, "r+b");
+    FILE *fp = abrirArquivoSeguro(arquivo, "r+b");
     if (fp == NULL) {
         return 0;
     }
@@ -160,7 +191,7 @@ int ajustarPreco(const char *arquivo, int id, float novoPreco) {
         return 0;
     }
 
-    FILE *fp = fopen(arquivo, "r+b");
+    FILE *fp = abrirArquivoSeguro(arquivo, "r+b");
     if (fp == NULL) {
         return 0;
     }
@@ -192,12 +223,12 @@ int ajustarPreco(const char *arquivo, int id, float novoPreco) {
 int removerProduto(const char *arquivo, int id) {
     const char *tempArquivo = "temp.dat";
 
-    FILE *fpOrig = fopen(arquivo, "rb");
+    FILE *fpOrig = abrirArquivoSeguro(arquivo, "rb");
     if (fpOrig == NULL) {
         return 0;
     }
 
-    FILE *fpTemp = fopen(tempArquivo, "wb");
+    FILE *fpTemp = abrirArquivoSeguro(tempArquivo, "wb");
     if (fpTemp == NULL) {
         fclose(fpOrig);
         return 0;
@@ -242,7 +273,7 @@ int removerProduto(const char *arquivo, int id) {
 }
 
 long contarProdutos(const char *arquivo) {
-    FILE *fp = fopen(arquivo, "rb");
+    FILE *fp = abrirArquivoSeguro(arquivo, "rb");
     if (fp == NULL) {
         return 0;
     }
@@ -264,7 +295,6 @@ long contarProdutos(const char *arquivo) {
 
 int main(void) {
     int opcao = -1;
-    int proximoIdTemp = 1;
 
     do {
         exibirMenu();
@@ -307,10 +337,9 @@ int main(void) {
                     break;
                 }
 
-                p.id = proximoIdTemp;
+                p.id = proximoId(ARQUIVO);
 
                 if (inserirProduto(ARQUIVO, p)) {
-                    proximoIdTemp++;
                     printf("Produto cadastrado com sucesso! ID gerado: %d\n", p.id);
                 } else {
                     printf("Falha ao cadastrar produto.\n");
